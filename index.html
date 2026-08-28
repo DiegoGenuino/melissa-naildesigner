@@ -515,7 +515,19 @@
         border-radius: var(--r-pill);
         font-size: 13.5px;
         cursor: default;
-        transition: all 0.2s;
+        opacity: 0;
+        transform: translateY(10px);
+        transition:
+          background 0.2s,
+          border-color 0.2s,
+          color 0.2s,
+          transform 0.35s ease,
+          opacity 0.45s ease;
+        transition-delay: 0s, 0s, 0s, 0s, calc(var(--i, 0) * 45ms);
+      }
+      .tag.in-view {
+        opacity: 1;
+        transform: none;
       }
       .tag:hover {
         background: var(--lacquer);
@@ -1155,6 +1167,15 @@
     </style>
   </head>
   <body>
+    <noscript>
+      <style>
+        .tag {
+          opacity: 1 !important;
+          transform: none !important;
+        }
+      </style>
+    </noscript>
+
     <!-- ── NAV ── -->
     <nav class="nav" id="nav">
       <div class="nav-logo">
@@ -1642,6 +1663,10 @@
     <!-- ── GSAP ANIMATIONS ── -->
     <script>
       gsap.registerPlugin(ScrollTrigger);
+      // Without this, scrolling fast enough can jump clean over a
+      // trigger's start/end range in a single tick and its reveal
+      // animation never plays, leaving that content stuck invisible.
+      ScrollTrigger.defaults({ fastScrollEnd: true });
 
       // ── HERO: initial states ──
       gsap.set(["#hl1", "#hl2", "#hl3"], { y: "115%" });
@@ -1717,17 +1742,6 @@
           delay: 0.18,
         },
       );
-
-      // ── TAGS ──
-      gsap.from(".tag", {
-        scrollTrigger: { trigger: ".tags-wrap", start: "top 87%" },
-        opacity: 0,
-        scale: 0.9,
-        y: 12,
-        duration: 0.45,
-        stagger: 0.04,
-        ease: "power2.out",
-      });
 
       // ── GALLERY CELLS: stagger slide up ──
       gsap.from(".gi", {
@@ -1813,6 +1827,46 @@
         },
         { passive: true },
       );
+
+      // ── TAGS: reveal via native IntersectionObserver ──
+      // GSAP ScrollTrigger's callback-based play() proved unreliable for
+      // this element under fast/programmatic scrolling in testing (it
+      // could be scrolled past without ever firing, leaving the tags
+      // permanently invisible). IntersectionObserver is a native browser
+      // API built specifically for "did this enter the viewport" and
+      // doesn't share that failure mode, so it drives the reveal instead.
+      (function () {
+        var tags = document.querySelectorAll(".tag");
+        tags.forEach(function (tag, i) {
+          tag.style.setProperty("--i", i);
+        });
+        var wrap = document.querySelector(".tags-wrap");
+        if (!wrap || !tags.length) return;
+        var io = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                tags.forEach(function (tag) {
+                  tag.classList.add("in-view");
+                });
+                io.disconnect();
+              }
+            });
+          },
+          { threshold: 0.15 },
+        );
+        io.observe(wrap);
+      })();
+
+      // ── RECALCULATE TRIGGER POSITIONS ──
+      // Images/fonts finishing after the initial layout can shift section
+      // offsets enough that a ScrollTrigger's start/end no longer lines up
+      // with where the element actually sits, leaving its reveal stuck at
+      // its hidden "from" state. Refreshing once everything has finished
+      // loading re-syncs every trigger to the final layout.
+      window.addEventListener("load", function () {
+        ScrollTrigger.refresh();
+      });
     </script>
   </body>
 </html>
